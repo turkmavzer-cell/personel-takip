@@ -139,13 +139,13 @@ def compute_employee_payroll(
                 )
             else:
                 absent_days += 1
-                abs_ded = 0.0 if ov.excuse_absent else daily_rate * effective_penalty_mult
+                abs_ded = daily_rate if ov.excuse_absent else daily_rate * effective_penalty_mult
                 total_absent_deduction += abs_ded
                 day_records.append(
                     DayRecord(
                         day_date=d,
                         status="ABSENT",
-                        status_label="Gelmedi (İzinli)" if ov.excuse_absent else "Gelmedi",
+                        status_label="İzinli (1x)" if ov.excuse_absent else "Gelmedi",
                         is_holiday=False,
                         raw_punches=raw_list,
                         dropped_punches=dropped_list,
