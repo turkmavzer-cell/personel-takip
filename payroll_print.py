@@ -72,13 +72,19 @@ def build_payroll_html(
     sum_deduction = 0.0
     sum_advance = 0.0
     sum_net = 0.0
+    sum_debt = 0.0
 
     for idx, s in enumerate(summaries, 1):
         sum_salary += s.monthly_salary
         sum_overtime += s.overtime_pay
         sum_deduction += s.total_deduction
         sum_advance += s.advance
-        sum_net += s.net_salary
+        if s.net_salary >= 0:
+            sum_net += s.net_salary
+            net_cell = f'<td class="r net"><b>{_fmt_money(s.net_salary)} {cur}</b></td>'
+        else:
+            sum_debt += abs(s.net_salary)
+            net_cell = f'<td class="r ded"><b>{_fmt_money(s.net_salary)} {cur} (Borç)</b></td>'
 
         ot_str = (
             f"+{_fmt_money(s.overtime_pay)} ({_fmt_hours(s.total_overtime_minutes)})"
@@ -100,11 +106,20 @@ def build_payroll_html(
                 <td class="r ot">{ot_str}</td>
                 <td class="r ded">{ded_str}</td>
                 <td class="r ded">{adv_str}</td>
-                <td class="r net"><b>{_fmt_money(s.net_salary)} {cur}</b></td>
+                {net_cell}
                 <td class="sig"></td>
             </tr>
             """
         )
+
+    debt_note_html = (
+        f'<div style="margin-top:4px; font-size:{max(6.5, font_pt - 1)}pt; color:#b91c1c;">'
+        f'Not: Borçlu (eksi bakiyeli) personellerin toplam -{_fmt_money(sum_debt)} {cur} bakiyesi '
+        f'dağıtılacak net maaş toplamından düşülmemiştir.'
+        f'</div>'
+        if sum_debt > 0
+        else ""
+    )
 
     table_rows = "\n".join(rows_html) if rows_html else (
         '<tr><td colspan="10" class="c">Gösterilecek personel kaydı yok.</td></tr>'
@@ -226,6 +241,7 @@ def build_payroll_html(
       </tr>
     </tbody>
   </table>
+  {debt_note_html}
 
   <table class="footer" cellspacing="0" cellpadding="0">
     <tr>
