@@ -57,6 +57,15 @@ TR_WEEKDAYS = {
     6: "Pazar",
 }
 
+TR_MONTHS_SHORT = {
+    1: "Oca", 2: "Şub", 3: "Mar", 4: "Nis", 5: "May", 6: "Haz",
+    7: "Tem", 8: "Ağu", 9: "Eyl", 10: "Eki", 11: "Kas", 12: "Ara",
+}
+
+TR_WEEKDAYS_SHORT = {
+    0: "Pzt", 1: "Sal", 2: "Çar", 3: "Per", 4: "Cum", 5: "Cmt", 6: "Paz",
+}
+
 
 def fmt_minutes(mins: int) -> str:
     h, m = divmod(max(0, int(mins)), 60)
@@ -115,78 +124,72 @@ class DayCardWidget(QFrame):
         )
 
         vbox = QVBoxLayout(self)
-        vbox.setContentsMargins(12, 10, 12, 10)
-        vbox.setSpacing(6)
+        vbox.setContentsMargins(7, 6, 7, 6)
+        vbox.setSpacing(3)
 
-        # Üst satır: Tarih + Durum Rozeti
-        top_row = QHBoxLayout()
-        day_title = f"{rec.day_date.day:02d} {TR_MONTHS[rec.day_date.month]} - {TR_WEEKDAYS[rec.day_date.weekday()]}"
+        # Üst satır: Kompakt Tarih + Durum Rozeti
+        day_title = f"{rec.day_date.day:02d} {TR_MONTHS_SHORT[rec.day_date.month]} • {TR_WEEKDAYS_SHORT[rec.day_date.weekday()]}"
         lbl_date = QLabel(day_title)
-        lbl_date.setStyleSheet("font-weight: 700; font-size: 13px; color: #0f172a;")
-        top_row.addWidget(lbl_date)
-        top_row.addStretch()
+        lbl_date.setStyleSheet("font-weight: 700; font-size: 11px; color: #0f172a;")
+        vbox.addWidget(lbl_date)
 
         lbl_badge = QLabel(rec.status_label)
+        lbl_badge.setWordWrap(True)
         lbl_badge.setStyleSheet(
             f"background-color: {badge_bg}; color: {badge_fg}; "
-            "font-weight: 600; font-size: 11px; padding: 3px 8px; border-radius: 6px;"
+            "font-weight: 600; font-size: 9.5px; padding: 2px 5px; border-radius: 5px;"
         )
-        top_row.addWidget(lbl_badge)
-        vbox.addLayout(top_row)
+        vbox.addWidget(lbl_badge)
 
         # Giriş / Çıkış Bilgisi
         if rec.check_in and rec.check_out:
             in_str = rec.check_in.strftime("%H:%M")
             out_str = rec.check_out.strftime("%H:%M")
             if rec.is_overnight:
-                out_str += " (+1 gün)"
+                out_str += " (+1)"
             elif rec.forgot_checkout:
-                out_str += " (Otomatik)"
+                out_str += " (Oto)"
             if rec.forgot_checkin:
-                in_str += " (Otomatik)"
+                in_str += " (Oto)"
 
-            io_lbl = QLabel(
-                f"<b>Giriş:</b> {in_str} &nbsp;&nbsp;|&nbsp;&nbsp; <b>Çıkış:</b> {out_str}"
-            )
-            io_lbl.setStyleSheet("font-size: 12px; color: #1e293b;")
+            io_lbl = QLabel(f"<b>{in_str} → {out_str}</b>")
+            io_lbl.setStyleSheet("font-size: 10.5px; color: #1e293b;")
             vbox.addWidget(io_lbl)
 
-            dur_lbl = QLabel(f"<b>Çalışma:</b> {fmt_minutes(rec.worked_minutes)}")
-            dur_lbl.setStyleSheet("font-size: 12px; color: #334155;")
+            dur_lbl = QLabel(f"Çalışma: <b>{fmt_minutes(rec.worked_minutes)}</b>")
+            dur_lbl.setStyleSheet("font-size: 10px; color: #334155;")
             vbox.addWidget(dur_lbl)
         elif rec.status == "HOLIDAY":
-            info = QLabel("Resmi tatil günü — çalışma kaydı yok.")
-            info.setStyleSheet("font-size: 12px; color: #4338ca;")
+            info = QLabel("Resmi tatil")
+            info.setStyleSheet("font-size: 10px; color: #4338ca;")
             vbox.addWidget(info)
         elif rec.status == "ABSENT":
-            info = QLabel("Bu gün için parmak izi kaydı bulunamadı.")
-            info.setStyleSheet("font-size: 12px; color: #991b1b;")
+            info = QLabel("Kayıt yok")
+            info.setStyleSheet("font-size: 10px; color: #991b1b;")
             vbox.addWidget(info)
 
         # Detay metrikler (erken, geç, erken çıkış, mesai)
         details: list[str] = []
         if rec.early_arrival_minutes > 0:
-            details.append(f"<span style='color:#047857;'>Erken Geliş: {fmt_minutes(rec.early_arrival_minutes)}</span>")
+            details.append(f"<span style='color:#047857;'>Erken: {fmt_minutes(rec.early_arrival_minutes)}</span>")
         if rec.late_minutes > 0:
-            exc = " (İzinli)" if rec.override.excuse_late else ""
-            details.append(f"<span style='color:#b91c1c;'>Geç Gelme: {fmt_minutes(rec.late_minutes)}{exc}</span>")
+            exc = " (İzin)" if rec.override.excuse_late else ""
+            details.append(f"<span style='color:#b91c1c;'>Geç: {fmt_minutes(rec.late_minutes)}{exc}</span>")
         if rec.early_leave_minutes > 0:
-            exc = " (İzinli)" if rec.override.excuse_early_leave else ""
-            details.append(f"<span style='color:#b45309;'>Erken Çıkış: {fmt_minutes(rec.early_leave_minutes)}{exc}</span>")
+            exc = " (İzin)" if rec.override.excuse_early_leave else ""
+            details.append(f"<span style='color:#b45309;'>Erk.Çık: {fmt_minutes(rec.early_leave_minutes)}{exc}</span>")
         if rec.overtime_minutes > 0:
-            details.append(f"<span style='color:#6d28d9;'><b>Fazla Mesai: {fmt_minutes(rec.overtime_minutes)}</b></span>")
+            details.append(f"<span style='color:#6d28d9;'><b>Mesai: {fmt_minutes(rec.overtime_minutes)}</b></span>")
 
         if details:
-            det_lbl = QLabel(" · ".join(details))
+            det_lbl = QLabel("<br>".join(details))
             det_lbl.setWordWrap(True)
-            det_lbl.setStyleSheet("font-size: 11px;")
+            det_lbl.setStyleSheet("font-size: 9.5px;")
             vbox.addWidget(det_lbl)
 
         if rec.dropped_punches:
-            drop_lbl = QLabel(
-                f"Ardışık tekrar elendi: {', '.join(rec.dropped_punches)}"
-            )
-            drop_lbl.setStyleSheet("font-size: 10px; color: #64748b; font-style: italic;")
+            drop_lbl = QLabel(f"Tekrar: {', '.join(rec.dropped_punches)}")
+            drop_lbl.setStyleSheet("font-size: 9px; color: #64748b; font-style: italic;")
             vbox.addWidget(drop_lbl)
 
         # Finansal Etki
@@ -196,54 +199,37 @@ class DayCardWidget(QFrame):
         if rec.total_deduction > 0:
             money_parts.append(f"<span style='color:#b91c1c;'>-{fmt_money(rec.total_deduction, currency)}</span>")
         if money_parts:
-            money_lbl = QLabel("<b>Etki:</b> " + " &nbsp;|&nbsp; ".join(money_parts))
-            money_lbl.setStyleSheet("font-size: 11px;")
+            money_lbl = QLabel(" | ".join(money_parts))
+            money_lbl.setWordWrap(True)
+            money_lbl.setStyleSheet("font-size: 9.5px; font-weight: 700;")
             vbox.addWidget(money_lbl)
 
         # Tek Tıkla İzinli / Kesintiyi Kaldır / Geri Getir Butonları
         btn_row = QHBoxLayout()
-        btn_row.setSpacing(6)
+        btn_row.setSpacing(4)
         has_actions = False
 
         if rec.late_minutes > 0:
             has_actions = True
-            btn = QPushButton(
-                "Geç Kesintisini Geri Getir"
-                if rec.override.excuse_late
-                else "Geç Kalmayı İzinli Say"
-            )
+            btn = QPushButton("Geç Geri Al" if rec.override.excuse_late else "Geç İzinli")
             btn.setCursor(Qt.PointingHandCursor)
-            btn.setStyleSheet(
-                self._toggle_btn_style(rec.override.excuse_late)
-            )
+            btn.setStyleSheet(self._toggle_btn_style(rec.override.excuse_late))
             btn.clicked.connect(partial(self.override_toggled.emit, date_iso, "excuse_late"))
             btn_row.addWidget(btn)
 
         if rec.early_leave_minutes > 0:
             has_actions = True
-            btn = QPushButton(
-                "Erken Çıkış Kesintisini Geri Getir"
-                if rec.override.excuse_early_leave
-                else "Erken Çıkışı İzinli Say"
-            )
+            btn = QPushButton("Erken Geri Al" if rec.override.excuse_early_leave else "Erken İzinli")
             btn.setCursor(Qt.PointingHandCursor)
-            btn.setStyleSheet(
-                self._toggle_btn_style(rec.override.excuse_early_leave)
-            )
+            btn.setStyleSheet(self._toggle_btn_style(rec.override.excuse_early_leave))
             btn.clicked.connect(partial(self.override_toggled.emit, date_iso, "excuse_early_leave"))
             btn_row.addWidget(btn)
 
         if rec.status == "ABSENT":
             has_actions = True
-            btn = QPushButton(
-                "Devamsızlık Kesintisini Geri Getir"
-                if rec.override.excuse_absent
-                else "İzinli Say (Kesintiyi Kaldır)"
-            )
+            btn = QPushButton("Geri Al" if rec.override.excuse_absent else "İzinli Say")
             btn.setCursor(Qt.PointingHandCursor)
-            btn.setStyleSheet(
-                self._toggle_btn_style(rec.override.excuse_absent)
-            )
+            btn.setStyleSheet(self._toggle_btn_style(rec.override.excuse_absent))
             btn.clicked.connect(partial(self.override_toggled.emit, date_iso, "excuse_absent"))
             btn_row.addWidget(btn)
 
@@ -256,12 +242,12 @@ class DayCardWidget(QFrame):
         if is_excused:
             return (
                 "QPushButton { background-color: #e2e8f0; color: #1e293b; border: 1px solid #94a3b8; "
-                "border-radius: 6px; padding: 4px 8px; font-size: 11px; font-weight: 600; }"
+                "border-radius: 5px; padding: 3px 5px; font-size: 9.5px; font-weight: 600; }"
                 "QPushButton:hover { background-color: #cbd5e1; }"
             )
         return (
             "QPushButton { background-color: #ffffff; color: #0f172a; border: 1px solid #cbd5e1; "
-            "border-radius: 6px; padding: 4px 8px; font-size: 11px; font-weight: 600; }"
+            "border-radius: 5px; padding: 3px 5px; font-size: 9.5px; font-weight: 600; }"
             "QPushButton:hover { background-color: #f1f5f9; }"
         )
 
@@ -447,6 +433,7 @@ class MainWindow(QMainWindow):
             ("daily", "Günlük Ücret", "#f8fafc", "#0f172a"),
             ("hourly", "Saatlik Ücret", "#f8fafc", "#0f172a"),
             ("worked", "Toplam Çalışma", "#f8fafc", "#0f172a"),
+            ("absent", "Gelmediği Gün", "#fef2f2", "#b91c1c"),
             ("overtime", "Fazla Mesai", "#f0fdf4", "#15803d"),
             ("deduction", "Toplam Kesinti", "#fef2f2", "#b91c1c"),
             ("net", "Ödenecek Net Maaş", "#eff6ff", "#1d4ed8"),
@@ -478,7 +465,7 @@ class MainWindow(QMainWindow):
         self.cards_container = QWidget()
         self.cards_grid = QGridLayout(self.cards_container)
         self.cards_grid.setContentsMargins(0, 0, 6, 6)
-        self.cards_grid.setSpacing(10)
+        self.cards_grid.setSpacing(6)
         self.scroll_area.setWidget(self.cards_container)
         right_vbox.addWidget(self.scroll_area, stretch=1)
 
@@ -578,7 +565,7 @@ class MainWindow(QMainWindow):
 
             net_txt = fmt_money(summary.net_salary, self.settings.currency) if summary.monthly_salary > 0 else "-"
             item = QListWidgetItem(
-                f"[{emp.emp_id}] {emp.name}\nKatılım: {summary.attended_days} gün  |  Net: {net_txt}"
+                f"[{emp.emp_id}] {emp.name}\nKatılım: {summary.attended_days}g  |  Gelmedi: {summary.absent_days}g  |  Net: {net_txt}"
             )
             item.setData(Qt.UserRole, emp.emp_id)
             if summary.attended_days == 0:
@@ -613,7 +600,7 @@ class MainWindow(QMainWindow):
             if summary:
                 net_txt = fmt_money(summary.net_salary, self.settings.currency) if summary.monthly_salary > 0 else "-"
                 cur_item.setText(
-                    f"[{summary.emp_id}] {summary.name}\nKatılım: {summary.attended_days} gün  |  Net: {net_txt}"
+                    f"[{summary.emp_id}] {summary.name}\nKatılım: {summary.attended_days}g  |  Gelmedi: {summary.absent_days}g  |  Net: {net_txt}"
                 )
 
     def _on_card_override_toggled(self, date_iso: str, field_name: str) -> None:
@@ -648,6 +635,15 @@ class MainWindow(QMainWindow):
         self.metric_labels["worked"].setText(
             f"{fmt_minutes(summary.total_worked_minutes)} ({summary.attended_days} gün)"
         )
+        excused_absent = sum(
+            1 for r in summary.day_records if r.status == "ABSENT" and r.override.excuse_absent
+        )
+        absent_txt = (
+            f"{summary.absent_days} gün ({excused_absent} izinli)"
+            if excused_absent > 0
+            else f"{summary.absent_days} gün"
+        )
+        self.metric_labels["absent"].setText(absent_txt)
         self.metric_labels["overtime"].setText(
             f"+{fmt_money(summary.overtime_pay, cur)} ({fmt_minutes(summary.total_overtime_minutes)})"
         )
@@ -663,7 +659,7 @@ class MainWindow(QMainWindow):
             if w is not None:
                 w.deleteLater()
 
-        cols = 3
+        cols = 7
         for idx, rec in enumerate(summary.day_records):
             card = DayCardWidget(rec, cur)
             card.override_toggled.connect(self._on_card_override_toggled)

@@ -95,7 +95,7 @@ def build_payroll_html(
                 <td class="c">{idx}</td>
                 <td class="c">{html.escape(s.emp_id)}</td>
                 <td class="l"><b>{html.escape(s.name)}</b></td>
-                <td class="c">{s.attended_days} / {len(s.day_records)} gün</td>
+                <td class="c">{s.attended_days}g / {s.absent_days} yok</td>
                 <td class="r">{_fmt_money(s.monthly_salary)}</td>
                 <td class="r ot">{ot_str}</td>
                 <td class="r ded">{ded_str}</td>
