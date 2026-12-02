@@ -1,0 +1,10 @@
+__pycache__/
+*.py[cod]
+data/
+*.xls
+*.xlsx
+*.xlsm
+*.pdf
+test_verify.py
+.venv/
+venv/
