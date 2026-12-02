@@ -71,6 +71,26 @@ def fmt_money(val: float, currency: str) -> str:
     return f"{val:,.2f} {currency}".replace(",", " ")
 
 
+def group_records_by_week(
+    records: list[DayRecord], holidays_weekdays: list[int]
+) -> list[list[DayRecord]]:
+    """Gün kayıtlarını ayarlardaki tatil düzenine göre haftalara böler."""
+    if not records:
+        return []
+    # Mısır (sadece Cuma tatil) ise hafta Cumartesi (5) başlar; aksi halde Pazartesi (0)
+    week_start_day = 5 if (4 in holidays_weekdays and 5 not in holidays_weekdays) else 0
+    weeks: list[list[DayRecord]] = []
+    current: list[DayRecord] = []
+    for rec in records:
+        if current and rec.day_date.weekday() == week_start_day:
+            weeks.append(current)
+            current = []
+        current.append(rec)
+    if current:
+        weeks.append(current)
+    return weeks
+
+
 class DayCardWidget(QFrame):
     """Tek bir güne ait giriş-çıkış, mesai, kesinti ve tek tıkla izin kartı."""
 
@@ -276,6 +296,8 @@ class MainWindow(QMainWindow):
         self.settings: AppSettings = self.storage.get_settings()
         self.report: ParsedReport | None = None
         self.current_emp_id: str | None = None
+        self.selected_week_idx: int | None = None
+        self._rendered_card_count: int = 0
         self._updating_inputs = False
 
         self.setWindowTitle("Personel Giriş Çıkış & Maaş Takip")
@@ -471,14 +493,19 @@ class MainWindow(QMainWindow):
         sum_vbox.addLayout(metrics_row)
         right_vbox.addWidget(summary_card)
 
-        # Günlük Kartlar Izgarası (Scrollable)
+        # Hafta Filtre Çubuğu
+        self.week_bar_layout = QHBoxLayout()
+        self.week_bar_layout.setSpacing(6)
+        right_vbox.addLayout(self.week_bar_layout)
+
+        # Günlük Kartlar Izgarası (Haftalara göre gruplanmış, Scrollable)
         self.scroll_area = QScrollArea()
         self.scroll_area.setWidgetResizable(True)
         self.scroll_area.setStyleSheet("QScrollArea { border: none; background: transparent; }")
         self.cards_container = QWidget()
-        self.cards_grid = QGridLayout(self.cards_container)
-        self.cards_grid.setContentsMargins(0, 0, 6, 6)
-        self.cards_grid.setSpacing(10)
+        self.weeks_vbox = QVBoxLayout(self.cards_container)
+        self.weeks_vbox.setContentsMargins(0, 0, 6, 6)
+        self.weeks_vbox.setSpacing(14)
         self.scroll_area.setWidget(self.cards_container)
         right_vbox.addWidget(self.scroll_area, stretch=1)
 
@@ -656,15 +683,113 @@ class MainWindow(QMainWindow):
         )
         self.metric_labels["net"].setText(fmt_money(summary.net_salary, cur))
 
-        # Önceki kartları temizle
-        while self.cards_grid.count():
-            item = self.cards_grid.takeAt(0)
+        # Haftalara böl ve filtre çubuğunu güncelle
+        weeks = group_records_by_week(summary.day_records, self.settings.holidays_weekdays)
+        if self.selected_week_idx is not None and self.selected_week_idx >= len(weeks):
+            self.selected_week_idx = None
+        self._rebuild_week_bar(weeks)
+
+        # Önceki hafta bloklarını temizle
+        self._clear_layout(self.weeks_vbox)
+        self._rendered_card_count = 0
+
+        cols = 3
+        for w_idx, week_recs in enumerate(weeks):
+            if self.selected_week_idx is not None and w_idx != self.selected_week_idx:
+                continue
+
+            first_d = week_recs[0].day_date
+            last_d = week_recs[-1].day_date
+            range_txt = f"{first_d.day:02d} {TR_MONTHS[first_d.month]} – {last_d.day:02d} {TR_MONTHS[last_d.month]}"
+
+            w_attended = sum(1 for r in week_recs if r.check_in is not None)
+            w_worked = sum(r.worked_minutes for r in week_recs)
+            w_ot = sum(r.overtime_minutes for r in week_recs)
+            w_ded = sum(r.total_deduction for r in week_recs)
+
+            header_frame = QFrame()
+            header_frame.setStyleSheet(
+                "QFrame { background-color: #f1f5f9; border: 1px solid #cbd5e1; border-radius: 8px; }"
+            )
+            h_lay = QHBoxLayout(header_frame)
+            h_lay.setContentsMargins(12, 7, 12, 7)
+
+            lbl_w_title = QLabel(f"{w_idx + 1}. Hafta  ·  {range_txt}")
+            lbl_w_title.setStyleSheet(
+                "font-weight: 800; font-size: 13px; color: #0f172a; border: none; background: transparent;"
+            )
+            h_lay.addWidget(lbl_w_title)
+            h_lay.addStretch()
+
+            summary_parts = [
+                f"<b>Katılım:</b> {w_attended}/{len(week_recs)} gün",
+                f"<b>Çalışma:</b> {fmt_minutes(w_worked)}",
+            ]
+            if w_ot > 0:
+                summary_parts.append(
+                    f"<span style='color:#6d28d9;'><b>Mesai:</b> +{fmt_minutes(w_ot)}</span>"
+                )
+            if w_ded > 0:
+                summary_parts.append(
+                    f"<span style='color:#b91c1c;'><b>Kesinti:</b> -{fmt_money(w_ded, cur)}</span>"
+                )
+            lbl_w_sum = QLabel(" &nbsp;|&nbsp; ".join(summary_parts))
+            lbl_w_sum.setStyleSheet(
+                "font-size: 12px; color: #334155; border: none; background: transparent;"
+            )
+            h_lay.addWidget(lbl_w_sum)
+            self.weeks_vbox.addWidget(header_frame)
+
+            grid_widget = QWidget()
+            grid = QGridLayout(grid_widget)
+            grid.setContentsMargins(0, 0, 0, 0)
+            grid.setSpacing(10)
+            for idx, rec in enumerate(week_recs):
+                card = DayCardWidget(rec, cur)
+                card.override_toggled.connect(self._on_card_override_toggled)
+                grid.addWidget(card, idx // cols, idx % cols)
+                self._rendered_card_count += 1
+            self.weeks_vbox.addWidget(grid_widget)
+
+        self.weeks_vbox.addStretch()
+
+    def _clear_layout(self, layout) -> None:
+        while layout.count():
+            item = layout.takeAt(0)
             w = item.widget()
             if w is not None:
                 w.deleteLater()
+            elif item.layout() is not None:
+                self._clear_layout(item.layout())
 
-        cols = 3
-        for idx, rec in enumerate(summary.day_records):
-            card = DayCardWidget(rec, cur)
-            card.override_toggled.connect(self._on_card_override_toggled)
-            self.cards_grid.addWidget(card, idx // cols, idx % cols)
+    def _rebuild_week_bar(self, weeks: list[list[DayRecord]]) -> None:
+        self._clear_layout(self.week_bar_layout)
+
+        def make_btn(text: str, w_idx: int | None) -> QPushButton:
+            btn = QPushButton(text)
+            btn.setCursor(Qt.PointingHandCursor)
+            is_active = self.selected_week_idx == w_idx
+            if is_active:
+                btn.setStyleSheet(
+                    "QPushButton { background-color: #1d4ed8; color: white; border: none; "
+                    "border-radius: 6px; padding: 5px 12px; font-weight: 700; font-size: 12px; }"
+                )
+            else:
+                btn.setStyleSheet(
+                    "QPushButton { background-color: #ffffff; color: #334155; border: 1px solid #cbd5e1; "
+                    "border-radius: 6px; padding: 5px 12px; font-weight: 600; font-size: 12px; }"
+                    "QPushButton:hover { background-color: #f1f5f9; }"
+                )
+            btn.clicked.connect(partial(self._on_week_selected, w_idx))
+            return btn
+
+        self.week_bar_layout.addWidget(make_btn("Tümü", None))
+        for idx, week_recs in enumerate(weeks):
+            d1, d2 = week_recs[0].day_date, week_recs[-1].day_date
+            label = f"{idx + 1}. Hafta ({d1.day:02d}-{d2.day:02d})"
+            self.week_bar_layout.addWidget(make_btn(label, idx))
+        self.week_bar_layout.addStretch()
+
+    def _on_week_selected(self, w_idx: int | None) -> None:
+        self.selected_week_idx = w_idx
+        self._render_current_employee()
